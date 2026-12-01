@@ -1,0 +1,294 @@
+/* Desain antarmuka BikunPredict: terinspirasi papan jadwal halte Bis Kuning UI */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --bg-canvas: #FAF9F5;
+    --surface: #FFFFFF;
+    --ink: #18181B;
+    --muted: #52525B;
+    --border: #E4E4E7;
+    --border-strong: #18181B;
+    --bikun-yellow: #FACC15;
+    --bikun-yellow-hover: #EAB308;
+    --status-green: #15803D;
+    --status-green-bg: #DCFCE7;
+    --status-amber: #B45309;
+    --status-amber-bg: #FEF3C7;
+    --status-red: #B91C1C;
+    --status-red-bg: #FEE2E2;
+}
+
+html, body, [class*="css"], .stApp {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--ink);
+}
+
+.block-container {
+    padding-top: 1.5rem;
+    padding-bottom: 2.5rem;
+    max-width: 1180px;
+}
+
+/* Header papan informasi halte */
+.transit-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding: 0.25rem 0 1.15rem 1rem;
+    margin-bottom: 1.25rem;
+    border-left: 6px solid var(--bikun-yellow);
+    border-bottom: 1px solid var(--border);
+}
+
+.transit-title {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--ink);
+}
+
+.transit-lead {
+    margin: 0.35rem 0 0 0;
+    font-size: 0.96rem;
+    color: var(--muted);
+    max-width: 62ch;
+    line-height: 1.5;
+}
+
+.transit-source-pill {
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    color: var(--ink);
+    white-space: nowrap;
+}
+
+.transit-source-pill.is-model {
+    border-color: #86EFAC;
+    background-color: var(--status-green-bg);
+    color: var(--status-green);
+}
+
+.transit-source-pill.is-demo {
+    border-color: #FDE047;
+    background-color: #FEF9C3;
+    color: #854D0E;
+}
+
+/* Form strip perjalanan */
+div[data-testid="stForm"] {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 3px 0 var(--ink);
+    border-radius: 10px;
+    padding: 1.2rem 1.25rem 1rem 1.25rem;
+    margin-bottom: 1.25rem;
+}
+
+[data-testid="stForm"] label,
+[data-testid="stWidgetLabel"] p,
+[data-testid="stRadio"] label p,
+[data-testid="stRadio"] div[role="radiogroup"] p {
+    color: var(--ink) !important;
+    font-weight: 600;
+    font-size: 0.86rem;
+}
+
+[data-testid="stRadio"] div[role="radiogroup"] label p {
+    font-weight: 500;
+}
+
+/* Tombol aksi utama */
+div[data-testid="stFormSubmitButton"] > button {
+    background-color: var(--bikun-yellow);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.95rem;
+    border: 1.5px solid var(--ink);
+    border-radius: 8px;
+    padding: 0.55rem 1.1rem;
+    transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+div[data-testid="stFormSubmitButton"] > button:hover {
+    background-color: var(--bikun-yellow-hover);
+    color: var(--ink);
+    border-color: var(--ink);
+}
+
+div[data-testid="stFormSubmitButton"] > button:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+}
+
+/* Panel hasil prediksi utama (fokus tunggal, rata kiri) */
+.result-board {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.35rem 1.4rem 1.35rem 1.55rem;
+}
+
+.result-board.lengang {
+    box-shadow: inset 5px 0 0 var(--status-green);
+}
+
+.result-board.sedang {
+    box-shadow: inset 5px 0 0 var(--status-amber);
+}
+
+.result-board.padat {
+    box-shadow: inset 5px 0 0 var(--status-red);
+}
+
+.result-context {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 0.55rem;
+}
+
+.result-figure-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 0.65rem;
+}
+
+.result-figure-group {
+    white-space: nowrap;
+}
+
+.result-number {
+    font-size: 2.85rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.result-unit {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-left: 0.35rem;
+}
+
+.status-tag {
+    display: inline-block;
+    font-size: 0.88rem;
+    font-weight: 700;
+    padding: 0.3rem 0.75rem;
+    border-radius: 6px;
+}
+
+.status-tag.lengang {
+    background-color: var(--status-green-bg);
+    color: var(--status-green);
+}
+
+.status-tag.sedang {
+    background-color: var(--status-amber-bg);
+    color: var(--status-amber);
+}
+
+.status-tag.padat {
+    background-color: var(--status-red-bg);
+    color: var(--status-red);
+}
+
+.result-advice {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--ink);
+    line-height: 1.5;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+}
+
+/* Tabel ringkas jadwal alternatif (terstruktur baris, bukan kartu terpecah) */
+.schedule-facts {
+    margin-top: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.fact-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    font-size: 0.88rem;
+}
+
+.fact-label {
+    color: var(--muted);
+}
+
+.fact-value {
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+/* Kontainer grafik terpadu & onboarding */
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: var(--surface);
+    border-color: var(--border) !important;
+    border-radius: 10px !important;
+}
+
+.chart-heading {
+    margin: 0 0 0.2rem 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.chart-sub {
+    margin: 0 0 0.5rem 0;
+    font-size: 0.86rem;
+    color: var(--muted);
+}
+
+.empty-prompt {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: inset 5px 0 0 var(--bikun-yellow);
+    border-radius: 10px;
+    padding: 1.6rem 1.75rem;
+}
+
+.empty-prompt h3 {
+    margin: 0 0 0.45rem 0;
+    font-size: 1.18rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.empty-prompt p {
+    margin: 0;
+    font-size: 0.94rem;
+    color: var(--muted);
+    max-width: 60ch;
+    line-height: 1.55;
+}
+
+.inline-note {
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-top: 0.6rem;
+}
