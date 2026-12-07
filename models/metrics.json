@@ -1,0 +1,58 @@
+{
+  "rows": 300000,
+  "target": "banyak_penumpang",
+  "models": {
+    "dengan_penumpang": {
+      "features": [
+        "jam",
+        "hari",
+        "dari",
+        "ke",
+        "cuaca",
+        "warna_bikun",
+        "penumpang_sebelum_turun"
+      ],
+      "best_params": {
+        "reg__subsample": 1.0,
+        "reg__n_estimators": 400,
+        "reg__min_child_weight": 5,
+        "reg__max_depth": 6,
+        "reg__learning_rate": 0.08,
+        "reg__colsample_bytree": 1.0
+      },
+      "cv_metrics": {
+        "mae": 1.925373387336731,
+        "rmse": 2.5216229438781737,
+        "r2": 0.9621012806892395
+      }
+    },
+    "tanpa_penumpang": {
+      "features": [
+        "jam",
+        "hari",
+        "dari",
+        "ke",
+        "cuaca",
+        "warna_bikun"
+      ],
+      "best_params": {
+        "reg__subsample": 1.0,
+        "reg__n_estimators": 400,
+        "reg__min_child_weight": 5,
+        "reg__max_depth": 6,
+        "reg__learning_rate": 0.08,
+        "reg__colsample_bytree": 1.0
+      },
+      "cv_metrics": {
+        "mae": 7.104271697998047,
+        "rmse": 9.542965507507324,
+        "r2": 0.45721272230148313
+      }
+    }
+  },
+  "target_stats": {
+    "mean": 24.74835,
+    "median": 24.0,
+    "max": 60
+  }
+}
