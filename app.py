@@ -12,8 +12,10 @@ from src.config import (
     CUACA_LIST,
     HALTE_LIST,
     HARI_LIST,
-    JAM_MULAI,
-    JAM_SELESAI,
+    JAM_OPERASIONAL_INFO,
+    JAM_OPS_LABELS,
+    KAPASITAS_BUS,
+    WARNA_BIKUN_LIST,
 )
 from src.predictor import (
     classify_congestion,
@@ -88,12 +90,19 @@ def render_sidebar_guide() -> None:
         )
 
 
+def format_jam(jam: float) -> str:
+    """Ubah jam desimal (8.5) menjadi label 08:30."""
+    total_menit = int(round(float(jam) * 60))
+    return f"{total_menit // 60:02d}:{total_menit % 60:02d}"
+
+
 def render_result_board(
     dari: str,
     ke: str,
     hari: str,
-    jam: int,
+    jam: float,
     cuaca: str,
+    warna_bikun: str,
     passengers: int,
     insights: dict,
 ) -> None:
@@ -126,7 +135,7 @@ def render_result_board(
         f"""
         <section class="result-board {status['level']}">
             <div class="result-context">
-                {escape(dari)} ke {escape(ke)}, {escape(hari)} pukul {jam:02d}:00 WIB ({escape(cuaca)})
+                Bikun {escape(warna_bikun)} · {escape(dari)} ke {escape(ke)}, {escape(hari)} pukul {format_jam(jam)} WIB ({escape(cuaca)})
             </div>
             <div class="result-figure-row">
                 <div class="result-figure-group">
@@ -179,68 +188,106 @@ def main() -> None:
     if model_load_error:
         st.warning(f"{model_load_error} Aplikasi memakai mode simulasi sementara.")
 
-    # Strip input perjalanan di bagian atas agar grafik di bawah tampil lega
-    with st.form("bikun_prediction_form"):
-        r1_c1, r1_c2, r1_c3 = st.columns([1.2, 1.2, 1.0], gap="medium")
-        with r1_c1:
-            dari = st.selectbox(
-                "Halte asal (dari)",
-                options=HALTE_LIST,
-                index=0,
-                help="Halte tempat kamu naik Bikun.",
-            )
-        with r1_c2:
-            ke = st.selectbox(
-                "Halte tujuan (ke)",
-                options=HALTE_LIST,
-                index=3,
-                help="Halte tempat kamu turun.",
-            )
-        with r1_c3:
-            hari = st.selectbox(
-                "Hari",
-                options=HARI_LIST,
-                index=0,
-            )
+    # Strip input perjalanan di bagian atas agar grafik di bawah tampil lega.
+    # Halte asal tidak dipilih bebas: otomatis halte sebelumnya dari halte tujuan.
+    r1_c1, r1_c2, r1_c3, r1_c4 = st.columns([0.9, 1.2, 1.2, 1.0], gap="medium")
+    with r1_c1:
+        warna_bikun = st.selectbox(
+            "Lin Bikun",
+            options=WARNA_BIKUN_LIST,
+            index=0,
+            help="Merah dan Biru melayani putaran rute yang berlawanan arah.",
+        )
+    with r1_c2:
+        ke = st.selectbox(
+            "Halte tujuan (ke)",
+            options=HALTE_LIST,
+            index=9,
+            help="Halte tempat kamu turun.",
+        )
 
-        r2_c1, r2_c2, r2_c3 = st.columns([1.3, 1.2, 0.9], gap="medium", vertical_alignment="bottom")
-        with r2_c1:
-            jam = st.slider(
-                "Jam keberangkatan",
-                min_value=JAM_MULAI,
-                max_value=JAM_SELESAI,
-                value=8,
+    rute_aktif = HALTE_LIST if warna_bikun == "Merah" else list(reversed(HALTE_LIST))
+    indeks_tujuan = rute_aktif.index(ke)
+    dari_otomatis = rute_aktif[indeks_tujuan - 1]
+
+    with r1_c3:
+        dari = st.selectbox(
+            "Halte asal (dari)",
+            options=[dari_otomatis],
+            index=0,
+            disabled=True,
+            help="Otomatis mengikuti halte sebelumnya pada urutan rute.",
+            key=f"halte_asal_{warna_bikun}_{ke}",
+        )
+    with r1_c4:
+        hari = st.selectbox(
+            "Hari",
+            options=HARI_LIST,
+            index=0,
+        )
+
+    r2_c1, r2_c2, r2_c3 = st.columns([1.0, 1.5, 1.2], gap="medium")
+    with r2_c1:
+        jam_label = st.selectbox(
+            "Jam keberangkatan",
+            options=JAM_OPS_LABELS,
+            index=2,
+            help="Pilihan waktu tiap 30 menit pada jam operasional Bikun.",
+        )
+        jam = int(jam_label[:2]) + int(jam_label[3:]) / 60
+        st.caption(JAM_OPERASIONAL_INFO)
+    with r2_c2:
+        mode_penumpang = st.radio(
+            "Mode jumlah penumpang",
+            options=["Isi manual", "Prediksi otomatis"],
+            index=0,
+            horizontal=True,
+            help="Pilih otomatis kalau kamu tidak tahu jumlah penumpang sebelum turun.",
+        )
+    with r2_c3:
+        cuaca = st.radio(
+            "Cuaca saat ini",
+            options=CUACA_LIST,
+            index=0,
+            horizontal=True,
+        )
+
+    pakai_penumpang = mode_penumpang == "Isi manual"
+    r3_c1, r3_c2 = st.columns([3.0, 0.8], gap="medium", vertical_alignment="bottom")
+    with r3_c1:
+        if pakai_penumpang:
+            penumpang_sebelum_turun = st.slider(
+                "Penumpang sebelum turun",
+                min_value=0,
+                max_value=KAPASITAS_BUS,
+                value=25,
                 step=1,
-                format="%02d:00",
-                help="Jam operasional Bikun (07:00 – 21:00).",
-            )
-        with r2_c2:
-            cuaca = st.radio(
-                "Cuaca saat ini",
-                options=CUACA_LIST,
-                index=0,
-                horizontal=True,
-            )
-        with r2_c3:
-            submitted = st.form_submit_button(
-                "Cek Kepadatan",
-                width="stretch",
-            )
-
-    if submitted:
-        if dari == ke:
-            st.session_state["validation_error"] = (
-                "Halte asal dan halte tujuan masih sama. Pilih halte tujuan yang berbeda untuk mengecek rute."
+                help="Perkiraan jumlah penumpang di bus sebelum sampai di halte tujuan.",
             )
         else:
-            st.session_state["validation_error"] = None
-            st.session_state["last_query"] = {
-                "dari": dari,
-                "ke": ke,
-                "hari": hari,
-                "jam": int(jam),
-                "cuaca": cuaca,
-            }
+            penumpang_sebelum_turun = 25
+            st.caption(
+                "Mode otomatis: jumlah penumpang tidak perlu diisi. "
+                "Model memakai rute, jam, hari, cuaca, dan lin Bikun saja."
+            )
+    with r3_c2:
+        submitted = st.button(
+            "Cek Kepadatan",
+            width="stretch",
+        )
+
+    if submitted:
+        st.session_state["validation_error"] = None
+        st.session_state["last_query"] = {
+            "dari": dari,
+            "ke": ke,
+            "hari": hari,
+            "jam": float(jam),
+            "cuaca": cuaca,
+            "warna_bikun": warna_bikun,
+            "penumpang_sebelum_turun": int(penumpang_sebelum_turun),
+            "pakai_penumpang": bool(pakai_penumpang),
+        }
 
     validation_error = st.session_state.get("validation_error")
     last_query = st.session_state.get("last_query")
@@ -254,6 +301,9 @@ def main() -> None:
         q_hari = last_query["hari"]
         q_jam = last_query["jam"]
         q_cuaca = last_query["cuaca"]
+        q_warna = last_query.get("warna_bikun", "Merah")
+        q_sebelum = last_query.get("penumpang_sebelum_turun", 25)
+        q_pakai_penumpang = last_query.get("pakai_penumpang", True)
 
         pred_count, mode, runtime_warning = predict_passenger_count(
             dari=q_dari,
@@ -261,6 +311,9 @@ def main() -> None:
             hari=q_hari,
             jam=q_jam,
             cuaca=q_cuaca,
+            warna_bikun=q_warna,
+            penumpang_sebelum_turun=q_sebelum,
+            pakai_penumpang=q_pakai_penumpang,
             artifact=model_artifact,
         )
         trend_df, _, _ = simulate_daily_trend(
@@ -268,6 +321,9 @@ def main() -> None:
             ke=q_ke,
             hari=q_hari,
             cuaca=q_cuaca,
+            warna_bikun=q_warna,
+            penumpang_sebelum_turun=q_sebelum,
+            pakai_penumpang=q_pakai_penumpang,
             artifact=model_artifact,
         )
         insights = recommend_alternative_hours(trend_df, selected_hour=q_jam)
@@ -284,6 +340,7 @@ def main() -> None:
                 hari=q_hari,
                 jam=q_jam,
                 cuaca=q_cuaca,
+                warna_bikun=q_warna,
                 passengers=pred_count,
                 insights=insights,
             )

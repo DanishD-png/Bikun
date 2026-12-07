@@ -74,13 +74,22 @@ def classify_congestion(passenger_count: int) -> dict[str, str]:
     }
 
 
-def _format_hour_label(hour: int) -> str:
-    """Ubah angka jam (7..21) menjadi string HH:00."""
-    return f"{hour:02d}:00"
+def _format_hour_label(hour: float) -> str:
+    """Ubah angka jam desimal (mis. 8.5) menjadi label HH:MM."""
+    total_menit = int(round(float(hour) * 60))
+    return f"{total_menit // 60:02d}:{total_menit % 60:02d}"
 
 
-def _build_input_dataframe(dari: str, ke: str, hari: str, jam: int, cuaca: str) -> pd.DataFrame:
-    """Bentuk DataFrame satu baris sesuai kontrak kolom dataset Athalia."""
+def _build_input_dataframe(
+    dari: str,
+    ke: str,
+    hari: str,
+    jam: float,
+    cuaca: str,
+    warna_bikun: str = "Merah",
+    penumpang_sebelum_turun: int = 25,
+) -> pd.DataFrame:
+    """Bentuk DataFrame satu baris sesuai kontrak kolom dataset sintetik."""
     return pd.DataFrame(
         [
             {
@@ -89,15 +98,29 @@ def _build_input_dataframe(dari: str, ke: str, hari: str, jam: int, cuaca: str) 
                 "dari": dari,
                 "ke": ke,
                 "cuaca": cuaca,
+                "warna_bikun": warna_bikun,
+                "penumpang_sebelum_turun": penumpang_sebelum_turun,
             }
         ]
     )
 
 
-def _predict_with_artifact(artifact: Any, input_df: pd.DataFrame) -> float:
+def _predict_with_artifact(
+    artifact: Any,
+    input_df: pd.DataFrame,
+    pakai_penumpang: bool = True,
+) -> float:
     """Jalankan inferensi terhadap berbagai format artefak .joblib yang umum."""
     # Format 1: Dictionary bundle, mis. {"model": ..., "encoder": ...} atau {"pipeline": ...}
     if isinstance(artifact, dict):
+        if not pakai_penumpang and "pipeline_tanpa_penumpang" in artifact:
+            pipeline_tanpa = artifact["pipeline_tanpa_penumpang"]
+            kolom_tanpa = artifact.get("columns_tanpa_penumpang")
+            fitur_df = input_df.copy()
+            if kolom_tanpa is not None:
+                fitur_df = fitur_df[[col for col in kolom_tanpa if col in fitur_df.columns]]
+            return float(pipeline_tanpa.predict(fitur_df)[0])
+
         if "pipeline" in artifact:
             return float(artifact["pipeline"].predict(input_df)[0])
 
@@ -132,7 +155,15 @@ def _predict_with_artifact(artifact: Any, input_df: pd.DataFrame) -> float:
     raise TypeError(f"Format artefak .joblib tidak dikenali: {type(artifact).__name__}")
 
 
-def _simulate_heuristic_passengers(dari: str, ke: str, hari: str, jam: int, cuaca: str) -> int:
+def _simulate_heuristic_passengers(
+    dari: str,
+    ke: str,
+    hari: str,
+    jam: float,
+    cuaca: str,
+    warna_bikun: str = "Merah",
+    penumpang_sebelum_turun: int | None = None,
+) -> int:
     """Hitung estimasi demo deterministik saat file .joblib belum tersedia."""
     # Pola jam sibuk kampus UI: pagi (07:30-09:30), siang (11:30-13:30), sore (16:00-18:00)
     morning_peak = 26 * math.exp(-((jam - 8.2) ** 2) / 2.2)
@@ -150,6 +181,9 @@ def _simulate_heuristic_passengers(dari: str, ke: str, hari: str, jam: int, cuac
     weather_factor = {"Cerah": 1.0, "Berawan": 1.07, "Hujan": 1.24}.get(cuaca, 1.0)
     base *= weather_factor
 
+    # Lin Biru sedikit lebih sepi daripada lin Merah pada jam yang sama.
+    base *= 0.96 if warna_bikun == "Biru" else 1.0
+
     # Pengaruh halte sibuk (Stasiun UI, Fasilkom, Vokasi, FISIP, FIB, FMIPA, FT)
     busy_stops = {"Stasiun UI", "Vokasi", "Fasilkom", "FT", "FISIP", "FMIPA", "FIB"}
     route_bonus = 0.0
@@ -166,6 +200,8 @@ def _simulate_heuristic_passengers(dari: str, ke: str, hari: str, jam: int, cuac
     distance_factor = 1.0 + min(idx_diff, 8) * 0.02
 
     estimate = round((base + route_bonus) * distance_factor)
+    if penumpang_sebelum_turun is not None:
+        estimate = min(estimate, max(0, int(penumpang_sebelum_turun)))
     return max(0, min(estimate, 60))
 
 
@@ -173,8 +209,11 @@ def predict_passenger_count(
     dari: str,
     ke: str,
     hari: str,
-    jam: int,
+    jam: float,
     cuaca: str,
+    warna_bikun: str = "Merah",
+    penumpang_sebelum_turun: int = 25,
+    pakai_penumpang: bool = True,
     artifact: Any = None,
 ) -> tuple[int, str, str | None]:
     """
@@ -186,15 +225,43 @@ def predict_passenger_count(
     """
     if artifact is not None:
         try:
-            input_df = _build_input_dataframe(dari=dari, ke=ke, hari=hari, jam=jam, cuaca=cuaca)
-            raw_pred = _predict_with_artifact(artifact, input_df)
+            input_df = _build_input_dataframe(
+                dari=dari,
+                ke=ke,
+                hari=hari,
+                jam=jam,
+                cuaca=cuaca,
+                warna_bikun=warna_bikun,
+                penumpang_sebelum_turun=penumpang_sebelum_turun,
+            )
+            raw_pred = _predict_with_artifact(
+                artifact,
+                input_df,
+                pakai_penumpang=pakai_penumpang,
+            )
             clamped = max(0, int(round(raw_pred)))
             return clamped, "model", None
         except Exception as exc:  # noqa: BLE001 - fallback aman agar UI tetap informatif
-            fallback_val = _simulate_heuristic_passengers(dari=dari, ke=ke, hari=hari, jam=jam, cuaca=cuaca)
+            fallback_val = _simulate_heuristic_passengers(
+                dari=dari,
+                ke=ke,
+                hari=hari,
+                jam=jam,
+                cuaca=cuaca,
+                warna_bikun=warna_bikun,
+                penumpang_sebelum_turun=penumpang_sebelum_turun if pakai_penumpang else None,
+            )
             return fallback_val, "simulasi", f"Model .joblib gagal memproses input ({exc}); beralih ke mode simulasi."
 
-    simulated_val = _simulate_heuristic_passengers(dari=dari, ke=ke, hari=hari, jam=jam, cuaca=cuaca)
+    simulated_val = _simulate_heuristic_passengers(
+        dari=dari,
+        ke=ke,
+        hari=hari,
+        jam=jam,
+        cuaca=cuaca,
+        warna_bikun=warna_bikun,
+        penumpang_sebelum_turun=penumpang_sebelum_turun if pakai_penumpang else None,
+    )
     return simulated_val, "simulasi", None
 
 
@@ -203,6 +270,9 @@ def simulate_daily_trend(
     ke: str,
     hari: str,
     cuaca: str,
+    warna_bikun: str = "Merah",
+    penumpang_sebelum_turun: int = 25,
+    pakai_penumpang: bool = True,
     artifact: Any = None,
 ) -> tuple[pd.DataFrame, str, str | None]:
     """Simulasikan prediksi kepadatan di seluruh jam operasional (07:00 - 21:00)."""
@@ -217,6 +287,9 @@ def simulate_daily_trend(
             hari=hari,
             jam=hour,
             cuaca=cuaca,
+            warna_bikun=warna_bikun,
+            penumpang_sebelum_turun=penumpang_sebelum_turun,
+            pakai_penumpang=pakai_penumpang,
             artifact=artifact,
         )
         if mode == "model":
@@ -263,7 +336,7 @@ def recommend_alternative_hours(trend_df: pd.DataFrame, selected_hour: int) -> d
     if not nearby_quieter.empty:
         row = nearby_quieter.iloc[0]
         nearby_option = {
-            "jam": int(row["jam"]),
+            "jam": float(row["jam"]),
             "jam_label": str(row["jam_label"]),
             "banyak_penumpang": int(row["banyak_penumpang"]),
             "status": str(row["status"]),
@@ -275,14 +348,14 @@ def recommend_alternative_hours(trend_df: pd.DataFrame, selected_hour: int) -> d
 
     return {
         "quietest": {
-            "jam": int(quietest_row["jam"]),
+            "jam": float(quietest_row["jam"]),
             "jam_label": str(quietest_row["jam_label"]),
             "banyak_penumpang": int(quietest_row["banyak_penumpang"]),
             "status": str(quietest_row["status"]),
         },
         "nearby_quieter": nearby_option,
         "peak": {
-            "jam": int(peak_row["jam"]),
+            "jam": float(peak_row["jam"]),
             "jam_label": str(peak_row["jam_label"]),
             "banyak_penumpang": int(peak_row["banyak_penumpang"]),
             "status": str(peak_row["status"]),

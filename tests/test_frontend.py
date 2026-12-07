@@ -38,7 +38,7 @@ class TestBikunPredictLogic(unittest.TestCase):
     def test_simulation_daily_trend_covers_operational_hours(self) -> None:
         trend_df, mode, warning = simulate_daily_trend(
             dari="Stasiun UI",
-            ke="Fasilkom",
+            ke="FIK",
             hari="Senin",
             cuaca="Hujan",
             artifact=None,
@@ -56,28 +56,56 @@ class TestBikunPredictLogic(unittest.TestCase):
             trend_df=trend_df,
             selected_hour=8,
             dari="Stasiun UI",
-            ke="Fasilkom",
+            ke="FIK",
             hari="Senin",
             cuaca="Hujan",
         )
         self.assertGreaterEqual(len(fig.data), 2)
 
     def test_joblib_pipeline_integration(self) -> None:
-        # Buat pipeline dummy kompatibel dengan skema kolom ["jam", "hari", "dari", "ke", "cuaca"]
+        # Buat pipeline dummy kompatibel dengan skema fitur model BikunPredict.
         import pandas as pd
 
         sample_x = pd.DataFrame(
             [
-                {"jam": 8, "hari": "Senin", "dari": "Stasiun UI", "ke": "Fasilkom", "cuaca": "Cerah"},
-                {"jam": 14, "hari": "Senin", "dari": "Stasiun UI", "ke": "Fasilkom", "cuaca": "Hujan"},
-                {"jam": 20, "hari": "Akhir Pekan", "dari": "Vokasi", "ke": "FIB", "cuaca": "Berawan"},
+                {
+                    "jam": 8,
+                    "hari": "Senin",
+                    "dari": "Stasiun UI",
+                    "ke": "FIK",
+                    "cuaca": "Cerah",
+                    "warna_bikun": "Merah",
+                    "penumpang_sebelum_turun": 25,
+                },
+                {
+                    "jam": 14,
+                    "hari": "Senin",
+                    "dari": "Stasiun UI",
+                    "ke": "FIK",
+                    "cuaca": "Hujan",
+                    "warna_bikun": "Biru",
+                    "penumpang_sebelum_turun": 40,
+                },
+                {
+                    "jam": 20,
+                    "hari": "Akhir Pekan",
+                    "dari": "Vokasi",
+                    "ke": "FIB",
+                    "cuaca": "Berawan",
+                    "warna_bikun": "Merah",
+                    "penumpang_sebelum_turun": 25,
+                },
             ]
         )
         sample_y = np.array([32.0, 18.0, 7.0])
 
         pre = ColumnTransformer(
             transformers=[
-                ("cat", OneHotEncoder(handle_unknown="ignore"), ["hari", "dari", "ke", "cuaca"]),
+                (
+                    "cat",
+                    OneHotEncoder(handle_unknown="ignore"),
+                    ["hari", "dari", "ke", "cuaca", "warna_bikun"],
+                ),
             ],
             remainder="passthrough",
         )
@@ -94,10 +122,12 @@ class TestBikunPredictLogic(unittest.TestCase):
             loaded = joblib.load(found)
             pred, mode, warning = predict_passenger_count(
                 dari="Stasiun UI",
-                ke="Fasilkom",
+                ke="FIK",
                 hari="Senin",
                 jam=8,
                 cuaca="Cerah",
+                warna_bikun="Merah",
+                penumpang_sebelum_turun=25,
                 artifact=loaded,
             )
             self.assertEqual(mode, "model")
@@ -106,27 +136,40 @@ class TestBikunPredictLogic(unittest.TestCase):
 
 
 class TestStreamlitAppUI(unittest.TestCase):
-    """Uji alur UI Streamlit (initial render, validasi dari == ke, dan submit prediksi)."""
+    """Uji alur UI Streamlit: halte asal mengikuti halte sebelumnya dan prediksi berjalan."""
 
-    def test_app_flow_and_validation(self) -> None:
+    def test_app_flow_and_ordered_stops(self) -> None:
         at = AppTest.from_file(str(BASE_DIR / "app.py"), default_timeout=15)
         at.run()
         self.assertFalse(at.exception)
 
-        # Pilih halte asal dan tujuan sama -> harus memunculkan error validasi
-        at.selectbox[0].set_value("Fasilkom")
-        at.selectbox[1].set_value("Fasilkom")
+        # Lin Merah: tujuan FMIPA -> asal otomatis FIK (Fasilkom dilayani Halte FIK)
+        at.selectbox[0].set_value("Merah")
+        at.selectbox[1].set_value("FMIPA")
+        at.run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.selectbox[2].value, "FIK")
+
+        # Lin Biru berjalan berlawanan arah: tujuan FMIPA -> asal SOR / PNJ
+        at.selectbox[0].set_value("Biru")
+        at.run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.selectbox[2].value, "SOR / PNJ")
+
+        # Submit prediksi harus berhasil dan merender grafik
+        at.selectbox[3].set_value("Senin")
+        at.selectbox[4].set_value("08:00")
+        at.radio[1].set_value("Hujan")
         at.button[0].click()
         at.run()
         self.assertFalse(at.exception)
-        self.assertEqual(len(at.error), 1)
+        self.assertEqual(len(at.error), 0)
 
-        # Pilih halte berbeda -> harus berhasil memprediksi dan merender grafik
-        at.selectbox[0].set_value("Stasiun UI")
-        at.selectbox[1].set_value("Fasilkom")
-        at.selectbox[2].set_value("Senin")
-        at.slider[0].set_value(8)
-        at.radio[0].set_value("Hujan")
+        # Mode otomatis: slider penumpang hilang dan prediksi tetap bisa jalan
+        at.radio[0].set_value("Prediksi otomatis")
+        at.run()
+        self.assertFalse(at.exception)
+        self.assertEqual(len(at.slider), 0)
         at.button[0].click()
         at.run()
         self.assertFalse(at.exception)
